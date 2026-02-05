@@ -1,0 +1,105 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>英文聽力題目音檔產生器</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="container">
+        <header>
+            <h1>🎧 英文聽力題目音檔產生器</h1>
+            <p class="subtitle">上傳題目文本，自動產生可下載的音檔</p>
+        </header>
+
+        <main>
+            <!-- API Key 設定區 -->
+            <section class="card">
+                <h2>1. 設定 OpenAI API Key</h2>
+                <div class="input-group">
+                    <input
+                        type="password"
+                        id="apiKey"
+                        placeholder="請輸入您的 OpenAI API Key (sk-...)"
+                    >
+                    <button id="toggleKey" class="btn-secondary" title="顯示/隱藏">👁</button>
+                </div>
+                <p class="hint">您的 API Key 只會在瀏覽器中使用，不會被儲存或傳送到其他伺服器</p>
+            </section>
+
+            <!-- 語音設定區 -->
+            <section class="card">
+                <h2>2. 語音設定</h2>
+                <div class="settings-grid">
+                    <div class="setting-item">
+                        <label for="voiceSelect">語音選擇</label>
+                        <select id="voiceSelect">
+                            <option value="alloy">Alloy (中性)</option>
+                            <option value="echo">Echo (男聲)</option>
+                            <option value="fable">Fable (英式)</option>
+                            <option value="onyx">Onyx (低沉男聲)</option>
+                            <option value="nova" selected>Nova (女聲)</option>
+                            <option value="shimmer">Shimmer (柔和女聲)</option>
+                        </select>
+                    </div>
+                    <div class="setting-item">
+                        <label for="speedSelect">語速</label>
+                        <select id="speedSelect">
+                            <option value="0.75">慢速 (0.75x)</option>
+                            <option value="1.0" selected>正常 (1.0x)</option>
+                            <option value="1.25">快速 (1.25x)</option>
+                        </select>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 文件上傳區 -->
+            <section class="card">
+                <h2>3. 上傳題目文件</h2>
+                <div class="upload-area" id="uploadArea">
+                    <input type="file" id="fileInput" accept=".txt,.doc,.docx" hidden>
+                    <div class="upload-content">
+                        <span class="upload-icon">📄</span>
+                        <p>點擊或拖曳文件到此處</p>
+                        <p class="hint">支援 .txt 文件</p>
+                    </div>
+                </div>
+                <div id="fileName" class="file-name"></div>
+            </section>
+
+            <!-- 預覽區 -->
+            <section class="card" id="previewSection" style="display: none;">
+                <h2>4. 題目預覽</h2>
+                <p class="hint">系統已自動擷取題目部分（不含選項）</p>
+                <div id="questionsPreview" class="questions-preview"></div>
+                <button id="generateBtn" class="btn-primary">
+                    🎵 產生所有音檔
+                </button>
+            </section>
+
+            <!-- 結果區 -->
+            <section class="card" id="resultSection" style="display: none;">
+                <h2>5. 下載音檔</h2>
+                <div id="progressArea" class="progress-area">
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                    <p id="progressText">準備中...</p>
+                </div>
+                <div id="audioList" class="audio-list"></div>
+                <button id="downloadAllBtn" class="btn-primary" style="display: none;">
+                    📥 下載全部音檔 (ZIP)
+                </button>
+            </section>
+        </main>
+
+        <footer>
+            <p>使用 OpenAI Text-to-Speech API | 您的資料安全且私密</p>
+        </footer>
+    </div>
+
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="app.js"></script>
+</body>
+</html>
