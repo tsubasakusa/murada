@@ -156,7 +156,11 @@ async function handleFile(file) {
         } else if (stepGpt.classList.contains('active')) {
             updateStep(stepGpt, 'error', 'AI 擷取失敗');
         }
-        updateDetail(`錯誤: ${error.message}`);
+        updateDetail(`❌ 錯誤: ${error.message}`);
+
+        // Keep showing error status for 3 seconds
+        await new Promise(resolve => setTimeout(resolve, 3000));
+        processingStatus.style.display = 'none';
 
         alert('處理文件時發生錯誤: ' + error.message);
     }
@@ -210,7 +214,12 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
                     content: `你是一個專門從英文聽力測驗文件中擷取聽力文章/段落的助手。你的任務是：
 1. 從給定的文本中找出所有的「聽力文章」或「聽力段落」（Listening passages/scripts）
 2. 這些是學生需要聽的內容，通常是對話、短文、演講、廣播等
-3. 不要擷取測驗題目（如 "What is the main idea?"）或選項（A/B/C/D）
+3. 只擷取「原始文章內容」，不要包含：
+   - 測驗題目（如 "What is the main idea?"）
+   - 選項（A/B/C/D）
+   - 教學補充說明（如詞彙解釋、文法說明、學習提示等）
+   - 中文翻譯或註解
+   - 題號標示（如 "Passage 1", "第一段"）
 4. 保持文章的原始英文，不要翻譯
 5. 如果有多個段落/對話，分開擷取
 6. 返回 JSON 格式的陣列
@@ -225,7 +234,7 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
                 },
                 {
                     role: 'user',
-                    content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」（學生要聽的內容，不是題目或選項）：\n\n${textContent}`
+                    content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」的原始內容（只要學生需要聽的英文內容，不要題目、選項、教學補充或翻譯）：\n\n${textContent}`
                 }
             ],
             temperature: 0.1,
