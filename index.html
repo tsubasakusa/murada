@@ -66,9 +66,18 @@
                     </div>
                 </div>
                 <div id="fileName" class="file-name"></div>
-                <div id="extractingStatus" class="extracting-status" style="display: none;">
-                    <span class="spinner"></span>
-                    <span>正在使用 AI 分析並擷取題目...</span>
+                <div id="processingStatus" class="processing-status" style="display: none;">
+                    <div class="processing-steps">
+                        <div class="step" id="stepPdf">
+                            <span class="step-icon">⏳</span>
+                            <span class="step-text">解析文件中...</span>
+                        </div>
+                        <div class="step" id="stepGpt">
+                            <span class="step-icon">⏳</span>
+                            <span class="step-text">AI 擷取題目中...</span>
+                        </div>
+                    </div>
+                    <div class="processing-detail" id="processingDetail"></div>
                 </div>
             </section>
 

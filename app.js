@@ -6,7 +6,10 @@ const speedSelect = document.getElementById('speedSelect');
 const uploadArea = document.getElementById('uploadArea');
 const fileInput = document.getElementById('fileInput');
 const fileNameDisplay = document.getElementById('fileName');
-const extractingStatus = document.getElementById('extractingStatus');
+const processingStatus = document.getElementById('processingStatus');
+const stepPdf = document.getElementById('stepPdf');
+const stepGpt = document.getElementById('stepGpt');
+const processingDetail = document.getElementById('processingDetail');
 const previewSection = document.getElementById('previewSection');
 const questionsPreview = document.getElementById('questionsPreview');
 const generateBtn = document.getElementById('generateBtn');
@@ -55,6 +58,42 @@ fileInput.addEventListener('change', (e) => {
     if (file) handleFile(file);
 });
 
+// Update step status
+function updateStep(stepElement, status, text) {
+    stepElement.classList.remove('active', 'completed');
+    const iconElement = stepElement.querySelector('.step-icon');
+    const textElement = stepElement.querySelector('.step-text');
+
+    if (status === 'active') {
+        stepElement.classList.add('active');
+        iconElement.innerHTML = '<span class="spinner-inline"></span>';
+    } else if (status === 'completed') {
+        stepElement.classList.add('completed');
+        iconElement.textContent = '✅';
+    } else if (status === 'error') {
+        stepElement.classList.add('completed');
+        iconElement.textContent = '❌';
+    } else {
+        iconElement.textContent = '⏳';
+    }
+
+    if (text) {
+        textElement.textContent = text;
+    }
+}
+
+// Update processing detail
+function updateDetail(text) {
+    processingDetail.textContent = text;
+}
+
+// Reset processing status
+function resetProcessingStatus() {
+    updateStep(stepPdf, 'pending', '解析文件中...');
+    updateStep(stepGpt, 'pending', 'AI 擷取題目中...');
+    updateDetail('');
+}
+
 // Handle uploaded file
 async function handleFile(file) {
     const extension = file.name.split('.').pop().toLowerCase();
@@ -74,26 +113,52 @@ async function handleFile(file) {
 
     fileNameDisplay.textContent = `📎 ${file.name}`;
     fileNameDisplay.classList.add('show');
-    extractingStatus.style.display = 'flex';
+
+    // Show processing status
+    resetProcessingStatus();
+    processingStatus.style.display = 'block';
     previewSection.style.display = 'none';
 
     try {
         let textContent = '';
 
+        // Step 1: Parse file
+        updateStep(stepPdf, 'active', extension === 'pdf' ? '解析 PDF 文件中...' : '讀取文字文件中...');
+
         if (extension === 'pdf') {
             textContent = await extractTextFromPDF(file);
         } else {
             textContent = await readTextFile(file);
+            updateDetail('文件讀取完成');
         }
 
-        // Use GPT to extract questions
+        updateStep(stepPdf, 'completed', extension === 'pdf' ? 'PDF 解析完成' : '文字文件讀取完成');
+
+        // Step 2: Extract questions with GPT
+        updateStep(stepGpt, 'active', 'AI 正在分析並擷取題目...');
+        updateDetail('正在將文本發送給 GPT-4o 分析...');
+
         questions = await extractQuestionsWithGPT(apiKey, textContent);
+
+        updateStep(stepGpt, 'completed', `AI 擷取完成，共找到 ${questions.length} 題`);
+        updateDetail(`✨ 成功擷取 ${questions.length} 個題目！`);
+
+        // Short delay to show the success message
+        await new Promise(resolve => setTimeout(resolve, 800));
+
         displayQuestions();
     } catch (error) {
         console.error('Error processing file:', error);
+
+        // Update step status to show error
+        if (stepPdf.classList.contains('active')) {
+            updateStep(stepPdf, 'error', '文件解析失敗');
+        } else if (stepGpt.classList.contains('active')) {
+            updateStep(stepGpt, 'error', 'AI 擷取失敗');
+        }
+        updateDetail(`錯誤: ${error.message}`);
+
         alert('處理文件時發生錯誤: ' + error.message);
-    } finally {
-        extractingStatus.style.display = 'none';
     }
 }
 
@@ -113,14 +178,19 @@ async function extractTextFromPDF(file) {
     const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 
     let fullText = '';
+    const totalPages = pdf.numPages;
 
-    for (let i = 1; i <= pdf.numPages; i++) {
+    updateDetail(`PDF 共 ${totalPages} 頁，開始解析...`);
+
+    for (let i = 1; i <= totalPages; i++) {
+        updateDetail(`正在解析第 ${i}/${totalPages} 頁...`);
         const page = await pdf.getPage(i);
         const textContent = await page.getTextContent();
         const pageText = textContent.items.map(item => item.str).join(' ');
         fullText += pageText + '\n\n';
     }
 
+    updateDetail(`PDF 解析完成，共 ${totalPages} 頁`);
     return fullText;
 }
 
@@ -167,6 +237,8 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
         throw new Error(error.error?.message || `GPT API 錯誤: ${response.status}`);
     }
 
+    updateDetail('GPT 回應中，正在解析結果...');
+
     const data = await response.json();
     const content = data.choices[0].message.content.trim();
 
@@ -196,6 +268,8 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
 
 // Display parsed questions
 function displayQuestions() {
+    processingStatus.style.display = 'none';
+
     if (questions.length === 0) {
         questionsPreview.innerHTML = '<p style="color: var(--error-color);">無法解析到任何題目，請確認文件格式</p>';
         previewSection.style.display = 'block';
@@ -213,6 +287,7 @@ function displayQuestions() {
 
     previewSection.style.display = 'block';
     generateBtn.style.display = 'block';
+    generateBtn.textContent = `🎵 產生所有音檔 (${questions.length} 題)`;
     resultSection.style.display = 'none';
 }
 
@@ -261,25 +336,35 @@ generateBtn.addEventListener('click', async () => {
 
     const voice = voiceSelect.value;
     const speed = parseFloat(speedSelect.value);
+    const totalQuestions = questions.length;
 
-    for (let i = 0; i < questions.length; i++) {
+    // Scroll to result section
+    resultSection.scrollIntoView({ behavior: 'smooth' });
+
+    for (let i = 0; i < totalQuestions; i++) {
         const question = questions[i];
-        const progress = ((i + 1) / questions.length) * 100;
+        const progress = ((i + 1) / totalQuestions) * 100;
 
         progressFill.style.width = `${progress}%`;
-        progressText.textContent = `正在產生音檔 ${i + 1}/${questions.length}...`;
+        progressText.textContent = `正在產生音檔：第 ${i + 1} 題 / 共 ${totalQuestions} 題 (${Math.round(progress)}%)`;
 
         // Create placeholder item
         const itemId = `audio-item-${i}`;
-        audioList.innerHTML += `
+        const placeholderHtml = `
             <div class="audio-item generating" id="${itemId}">
                 <span class="status-icon">⏳</span>
                 <div class="audio-info">
-                    <div class="audio-title">題目 ${question.number}</div>
-                    <div class="audio-text">${escapeHtml(question.text.substring(0, 50))}...</div>
+                    <div class="audio-title">題目 ${question.number} - 產生中...</div>
+                    <div class="audio-text">${escapeHtml(question.text.substring(0, 60))}${question.text.length > 60 ? '...' : ''}</div>
                 </div>
             </div>
         `;
+
+        if (i === 0) {
+            audioList.innerHTML = placeholderHtml;
+        } else {
+            audioList.insertAdjacentHTML('beforeend', placeholderHtml);
+        }
 
         try {
             const audioBlob = await generateSpeech(apiKey, question.text, voice, speed);
@@ -297,7 +382,7 @@ generateBtn.addEventListener('click', async () => {
                 <span class="status-icon">✅</span>
                 <div class="audio-info">
                     <div class="audio-title">題目 ${question.number}</div>
-                    <div class="audio-text">${escapeHtml(question.text.substring(0, 50))}${question.text.length > 50 ? '...' : ''}</div>
+                    <div class="audio-text">${escapeHtml(question.text.substring(0, 60))}${question.text.length > 60 ? '...' : ''}</div>
                 </div>
                 <audio controls src="${audioUrl}"></audio>
                 <button class="download-btn" onclick="downloadAudio(${i})">下載</button>
@@ -310,15 +395,23 @@ generateBtn.addEventListener('click', async () => {
             item.innerHTML = `
                 <span class="status-icon">❌</span>
                 <div class="audio-info">
-                    <div class="audio-title">題目 ${question.number}</div>
-                    <div class="audio-text">${escapeHtml(question.text.substring(0, 50))}...</div>
+                    <div class="audio-title">題目 ${question.number} - 產生失敗</div>
+                    <div class="audio-text">${escapeHtml(question.text.substring(0, 60))}${question.text.length > 60 ? '...' : ''}</div>
                     <div class="error-message">${error.message}</div>
                 </div>
             `;
         }
     }
 
-    progressText.textContent = '完成！';
+    const successCount = audioBlobs.length;
+    const failCount = totalQuestions - successCount;
+
+    if (failCount > 0) {
+        progressText.textContent = `完成！成功 ${successCount} 題，失敗 ${failCount} 題`;
+    } else {
+        progressText.textContent = `🎉 全部完成！共 ${successCount} 個音檔`;
+    }
+
     generateBtn.disabled = false;
 
     if (audioBlobs.length > 0) {
@@ -371,7 +464,7 @@ downloadAllBtn.addEventListener('click', async () => {
     if (audioBlobs.length === 0) return;
 
     downloadAllBtn.disabled = true;
-    downloadAllBtn.textContent = '正在打包...';
+    downloadAllBtn.textContent = '📦 正在打包中...';
 
     try {
         const zip = new JSZip();
