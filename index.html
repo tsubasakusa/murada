@@ -3,14 +3,14 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>英文聽力題目音檔產生器</title>
+    <title>英文聽力音檔產生器</title>
     <link rel="stylesheet" href="styles.css">
 </head>
 <body>
     <div class="container">
         <header>
-            <h1>🎧 英文聽力題目音檔產生器</h1>
-            <p class="subtitle">上傳題目文本，自動產生可下載的音檔</p>
+            <h1>🎧 英文聽力音檔產生器</h1>
+            <p class="subtitle">上傳聽力測驗文件，自動擷取文章並產生音檔</p>
         </header>
 
         <main>
@@ -56,7 +56,7 @@
 
             <!-- 文件上傳區 -->
             <section class="card">
-                <h2>3. 上傳題目文件</h2>
+                <h2>3. 上傳聽力測驗文件</h2>
                 <div class="upload-area" id="uploadArea">
                     <input type="file" id="fileInput" accept=".txt,.pdf" hidden>
                     <div class="upload-content">
@@ -74,7 +74,7 @@
                         </div>
                         <div class="step" id="stepGpt">
                             <span class="step-icon">⏳</span>
-                            <span class="step-text">AI 擷取題目中...</span>
+                            <span class="step-text">AI 擷取聽力段落中...</span>
                         </div>
                     </div>
                     <div class="processing-detail" id="processingDetail"></div>
@@ -83,8 +83,8 @@
 
             <!-- 預覽區 -->
             <section class="card" id="previewSection" style="display: none;">
-                <h2>4. 題目預覽</h2>
-                <p class="hint">系統已自動擷取題目部分（不含選項）</p>
+                <h2>4. 聽力段落預覽</h2>
+                <p class="hint">系統已自動擷取聽力文章/段落（不含測驗題目和選項）</p>
                 <div id="questionsPreview" class="questions-preview"></div>
                 <button id="generateBtn" class="btn-primary">
                     🎵 產生所有音檔

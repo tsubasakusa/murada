@@ -90,7 +90,7 @@ function updateDetail(text) {
 // Reset processing status
 function resetProcessingStatus() {
     updateStep(stepPdf, 'pending', '解析文件中...');
-    updateStep(stepGpt, 'pending', 'AI 擷取題目中...');
+    updateStep(stepGpt, 'pending', 'AI 擷取聽力段落中...');
     updateDetail('');
 }
 
@@ -135,13 +135,13 @@ async function handleFile(file) {
         updateStep(stepPdf, 'completed', extension === 'pdf' ? 'PDF 解析完成' : '文字文件讀取完成');
 
         // Step 2: Extract questions with GPT
-        updateStep(stepGpt, 'active', 'AI 正在分析並擷取題目...');
+        updateStep(stepGpt, 'active', 'AI 正在分析並擷取聽力段落...');
         updateDetail('正在將文本發送給 GPT-4o 分析...');
 
         questions = await extractQuestionsWithGPT(apiKey, textContent);
 
-        updateStep(stepGpt, 'completed', `AI 擷取完成，共找到 ${questions.length} 題`);
-        updateDetail(`✨ 成功擷取 ${questions.length} 個題目！`);
+        updateStep(stepGpt, 'completed', `AI 擷取完成，共找到 ${questions.length} 段`);
+        updateDetail(`✨ 成功擷取 ${questions.length} 個聽力段落！`);
 
         // Short delay to show the success message
         await new Promise(resolve => setTimeout(resolve, 800));
@@ -194,7 +194,7 @@ async function extractTextFromPDF(file) {
     return fullText;
 }
 
-// Use OpenAI GPT to extract questions
+// Use OpenAI GPT to extract listening passages
 async function extractQuestionsWithGPT(apiKey, textContent) {
     const response = await fetch('https://api.openai.com/v1/chat/completions', {
         method: 'POST',
@@ -207,24 +207,25 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
             messages: [
                 {
                     role: 'system',
-                    content: `你是一個專門從考試文本中擷取題目的助手。你的任務是：
-1. 從給定的文本中找出所有的考試題目（問題）
-2. 只擷取題目本身，不要包含選項（A/B/C/D）
-3. 保持題目的原始英文，不要翻譯
-4. 如果題目有編號，保留編號
-5. 返回 JSON 格式的陣列
+                    content: `你是一個專門從英文聽力測驗文件中擷取聽力文章/段落的助手。你的任務是：
+1. 從給定的文本中找出所有的「聽力文章」或「聽力段落」（Listening passages/scripts）
+2. 這些是學生需要聽的內容，通常是對話、短文、演講、廣播等
+3. 不要擷取測驗題目（如 "What is the main idea?"）或選項（A/B/C/D）
+4. 保持文章的原始英文，不要翻譯
+5. 如果有多個段落/對話，分開擷取
+6. 返回 JSON 格式的陣列
 
 返回格式範例：
 [
-  {"number": 1, "text": "What is the main topic of the conversation?"},
-  {"number": 2, "text": "Where does this conversation take place?"}
+  {"number": 1, "text": "Good morning, everyone. Welcome to today's lecture on climate change. Today we'll discuss..."},
+  {"number": 2, "text": "A: Excuse me, could you tell me where the library is? B: Sure, go straight and turn left at the corner."}
 ]
 
 只返回 JSON 陣列，不要有其他文字。`
                 },
                 {
                     role: 'user',
-                    content: `請從以下考試文本中擷取所有題目（只要題目，不要選項）：\n\n${textContent}`
+                    content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」（學生要聽的內容，不是題目或選項）：\n\n${textContent}`
                 }
             ],
             temperature: 0.1,
@@ -258,20 +259,20 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
 
         return parsed.map((q, index) => ({
             number: q.number || index + 1,
-            text: q.text || q.question || ''
+            text: q.text || q.passage || q.content || ''
         })).filter(q => q.text.length > 0);
     } catch (parseError) {
         console.error('JSON parse error:', parseError, 'Content:', content);
-        throw new Error('無法解析 GPT 返回的題目資料');
+        throw new Error('無法解析 GPT 返回的文章資料');
     }
 }
 
-// Display parsed questions
+// Display parsed passages
 function displayQuestions() {
     processingStatus.style.display = 'none';
 
     if (questions.length === 0) {
-        questionsPreview.innerHTML = '<p style="color: var(--error-color);">無法解析到任何題目，請確認文件格式</p>';
+        questionsPreview.innerHTML = '<p style="color: var(--error-color);">無法解析到任何聽力段落，請確認文件格式</p>';
         previewSection.style.display = 'block';
         generateBtn.style.display = 'none';
         return;
@@ -279,15 +280,15 @@ function displayQuestions() {
 
     questionsPreview.innerHTML = questions.map((q, index) => `
         <div class="question-item editable" data-index="${index}">
-            <button class="delete-btn" onclick="deleteQuestion(${index})" title="刪除此題">✕</button>
-            <div class="question-number">題目 ${q.number}</div>
+            <button class="delete-btn" onclick="deleteQuestion(${index})" title="刪除此段">✕</button>
+            <div class="question-number">段落 ${q.number}</div>
             <div class="question-text">${escapeHtml(q.text)}</div>
         </div>
     `).join('');
 
     previewSection.style.display = 'block';
     generateBtn.style.display = 'block';
-    generateBtn.textContent = `🎵 產生所有音檔 (${questions.length} 題)`;
+    generateBtn.textContent = `🎵 產生所有音檔 (${questions.length} 段)`;
     resultSection.style.display = 'none';
 }
 
@@ -346,7 +347,7 @@ generateBtn.addEventListener('click', async () => {
         const progress = ((i + 1) / totalQuestions) * 100;
 
         progressFill.style.width = `${progress}%`;
-        progressText.textContent = `正在產生音檔：第 ${i + 1} 題 / 共 ${totalQuestions} 題 (${Math.round(progress)}%)`;
+        progressText.textContent = `正在產生音檔：第 ${i + 1} 段 / 共 ${totalQuestions} 段 (${Math.round(progress)}%)`;
 
         // Create placeholder item
         const itemId = `audio-item-${i}`;
@@ -354,7 +355,7 @@ generateBtn.addEventListener('click', async () => {
             <div class="audio-item generating" id="${itemId}">
                 <span class="status-icon">⏳</span>
                 <div class="audio-info">
-                    <div class="audio-title">題目 ${question.number} - 產生中...</div>
+                    <div class="audio-title">段落 ${question.number} - 產生中...</div>
                     <div class="audio-text">${escapeHtml(question.text.substring(0, 60))}${question.text.length > 60 ? '...' : ''}</div>
                 </div>
             </div>
@@ -381,7 +382,7 @@ generateBtn.addEventListener('click', async () => {
             item.innerHTML = `
                 <span class="status-icon">✅</span>
                 <div class="audio-info">
-                    <div class="audio-title">題目 ${question.number}</div>
+                    <div class="audio-title">段落 ${question.number}</div>
                     <div class="audio-text">${escapeHtml(question.text.substring(0, 60))}${question.text.length > 60 ? '...' : ''}</div>
                 </div>
                 <audio controls src="${audioUrl}"></audio>
@@ -395,7 +396,7 @@ generateBtn.addEventListener('click', async () => {
             item.innerHTML = `
                 <span class="status-icon">❌</span>
                 <div class="audio-info">
-                    <div class="audio-title">題目 ${question.number} - 產生失敗</div>
+                    <div class="audio-title">段落 ${question.number} - 產生失敗</div>
                     <div class="audio-text">${escapeHtml(question.text.substring(0, 60))}${question.text.length > 60 ? '...' : ''}</div>
                     <div class="error-message">${error.message}</div>
                 </div>
@@ -407,7 +408,7 @@ generateBtn.addEventListener('click', async () => {
     const failCount = totalQuestions - successCount;
 
     if (failCount > 0) {
-        progressText.textContent = `完成！成功 ${successCount} 題，失敗 ${failCount} 題`;
+        progressText.textContent = `完成！成功 ${successCount} 段，失敗 ${failCount} 段`;
     } else {
         progressText.textContent = `🎉 全部完成！共 ${successCount} 個音檔`;
     }
@@ -452,7 +453,7 @@ function downloadAudio(index) {
     const url = URL.createObjectURL(audio.blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `question_${audio.number}.mp3`;
+    a.download = `passage_${audio.number}.mp3`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);
@@ -470,7 +471,7 @@ downloadAllBtn.addEventListener('click', async () => {
         const zip = new JSZip();
 
         audioBlobs.forEach(audio => {
-            zip.file(`question_${audio.number}.mp3`, audio.blob);
+            zip.file(`passage_${audio.number}.mp3`, audio.blob);
         });
 
         const content = await zip.generateAsync({ type: 'blob' });
@@ -478,7 +479,7 @@ downloadAllBtn.addEventListener('click', async () => {
         const url = URL.createObjectURL(content);
         const a = document.createElement('a');
         a.href = url;
-        a.download = 'listening_questions.zip';
+        a.download = 'listening_passages.zip';
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
