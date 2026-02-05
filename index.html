@@ -58,14 +58,18 @@
             <section class="card">
                 <h2>3. 上傳題目文件</h2>
                 <div class="upload-area" id="uploadArea">
-                    <input type="file" id="fileInput" accept=".txt,.doc,.docx" hidden>
+                    <input type="file" id="fileInput" accept=".txt,.pdf" hidden>
                     <div class="upload-content">
                         <span class="upload-icon">📄</span>
                         <p>點擊或拖曳文件到此處</p>
-                        <p class="hint">支援 .txt 文件</p>
+                        <p class="hint">支援 .txt 和 .pdf 文件</p>
                     </div>
                 </div>
                 <div id="fileName" class="file-name"></div>
+                <div id="extractingStatus" class="extracting-status" style="display: none;">
+                    <span class="spinner"></span>
+                    <span>正在使用 AI 分析並擷取題目...</span>
+                </div>
             </section>
 
             <!-- 預覽區 -->
@@ -95,11 +99,15 @@
         </main>
 
         <footer>
-            <p>使用 OpenAI Text-to-Speech API | 您的資料安全且私密</p>
+            <p>使用 OpenAI GPT-4o + Text-to-Speech API | 您的資料安全且私密</p>
         </footer>
     </div>
 
     <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js"></script>
+    <script>
+        pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+    </script>
     <script src="app.js"></script>
 </body>
 </html>

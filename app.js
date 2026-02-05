@@ -6,6 +6,7 @@ const speedSelect = document.getElementById('speedSelect');
 const uploadArea = document.getElementById('uploadArea');
 const fileInput = document.getElementById('fileInput');
 const fileNameDisplay = document.getElementById('fileName');
+const extractingStatus = document.getElementById('extractingStatus');
 const previewSection = document.getElementById('previewSection');
 const questionsPreview = document.getElementById('questionsPreview');
 const generateBtn = document.getElementById('generateBtn');
@@ -55,113 +56,142 @@ fileInput.addEventListener('change', (e) => {
 });
 
 // Handle uploaded file
-function handleFile(file) {
-    if (!file.name.endsWith('.txt')) {
-        alert('請上傳 .txt 文件');
+async function handleFile(file) {
+    const extension = file.name.split('.').pop().toLowerCase();
+
+    if (!['txt', 'pdf'].includes(extension)) {
+        alert('請上傳 .txt 或 .pdf 文件');
+        return;
+    }
+
+    // Check API Key first
+    const apiKey = apiKeyInput.value.trim();
+    if (!apiKey) {
+        alert('請先輸入 OpenAI API Key');
+        apiKeyInput.focus();
         return;
     }
 
     fileNameDisplay.textContent = `📎 ${file.name}`;
     fileNameDisplay.classList.add('show');
+    extractingStatus.style.display = 'flex';
+    previewSection.style.display = 'none';
 
-    const reader = new FileReader();
-    reader.onload = (e) => {
-        const content = e.target.result;
-        questions = parseQuestions(content);
+    try {
+        let textContent = '';
+
+        if (extension === 'pdf') {
+            textContent = await extractTextFromPDF(file);
+        } else {
+            textContent = await readTextFile(file);
+        }
+
+        // Use GPT to extract questions
+        questions = await extractQuestionsWithGPT(apiKey, textContent);
         displayQuestions();
-    };
-    reader.readAsText(file);
+    } catch (error) {
+        console.error('Error processing file:', error);
+        alert('處理文件時發生錯誤: ' + error.message);
+    } finally {
+        extractingStatus.style.display = 'none';
+    }
 }
 
-// Parse questions from text content
-function parseQuestions(content) {
-    const lines = content.split('\n');
-    const extractedQuestions = [];
-    let currentQuestion = '';
-    let questionNumber = 0;
+// Read text file
+function readTextFile(file) {
+    return new Promise((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = (e) => resolve(e.target.result);
+        reader.onerror = (e) => reject(new Error('無法讀取文件'));
+        reader.readAsText(file);
+    });
+}
 
-    // Common question patterns
-    const questionPatterns = [
-        /^(\d+)[.、)]\s*(.+)/,           // 1. Question or 1、Question or 1) Question
-        /^Q(\d+)[.:]?\s*(.+)/i,          // Q1. Question or Q1: Question
-        /^Question\s*(\d+)[.:]?\s*(.+)/i, // Question 1. or Question 1:
-        /^第(\d+)題[.:]?\s*(.+)/,         // 第1題
-        /^(\d+)\s+(.+\?)\s*$/,           // 1 What is...?
-    ];
+// Extract text from PDF using PDF.js
+async function extractTextFromPDF(file) {
+    const arrayBuffer = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: arrayBuffer }).promise;
 
-    // Option patterns to exclude
-    const optionPatterns = [
-        /^[A-D][.、)]\s*/i,              // A. or A、or A)
-        /^\([A-D]\)\s*/i,                // (A)
-        /^[A-D]:\s*/i,                   // A:
-    ];
+    let fullText = '';
 
-    for (let i = 0; i < lines.length; i++) {
-        const line = lines[i].trim();
+    for (let i = 1; i <= pdf.numPages; i++) {
+        const page = await pdf.getPage(i);
+        const textContent = await page.getTextContent();
+        const pageText = textContent.items.map(item => item.str).join(' ');
+        fullText += pageText + '\n\n';
+    }
 
-        if (!line) continue;
+    return fullText;
+}
 
-        // Skip if it's an option
-        const isOption = optionPatterns.some(pattern => pattern.test(line));
-        if (isOption) continue;
+// Use OpenAI GPT to extract questions
+async function extractQuestionsWithGPT(apiKey, textContent) {
+    const response = await fetch('https://api.openai.com/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+            'Authorization': `Bearer ${apiKey}`,
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            model: 'gpt-4o',
+            messages: [
+                {
+                    role: 'system',
+                    content: `你是一個專門從考試文本中擷取題目的助手。你的任務是：
+1. 從給定的文本中找出所有的考試題目（問題）
+2. 只擷取題目本身，不要包含選項（A/B/C/D）
+3. 保持題目的原始英文，不要翻譯
+4. 如果題目有編號，保留編號
+5. 返回 JSON 格式的陣列
 
-        // Check if it's a question
-        let matched = false;
-        for (const pattern of questionPatterns) {
-            const match = line.match(pattern);
-            if (match) {
-                // Save previous question if exists
-                if (currentQuestion) {
-                    extractedQuestions.push({
-                        number: questionNumber,
-                        text: currentQuestion.trim()
-                    });
+返回格式範例：
+[
+  {"number": 1, "text": "What is the main topic of the conversation?"},
+  {"number": 2, "text": "Where does this conversation take place?"}
+]
+
+只返回 JSON 陣列，不要有其他文字。`
+                },
+                {
+                    role: 'user',
+                    content: `請從以下考試文本中擷取所有題目（只要題目，不要選項）：\n\n${textContent}`
                 }
-                questionNumber = parseInt(match[1]) || extractedQuestions.length + 1;
-                currentQuestion = match[2] || '';
-                matched = true;
-                break;
-            }
-        }
+            ],
+            temperature: 0.1,
+            max_tokens: 4096
+        })
+    });
 
-        // If line contains a question mark and we have a current question, it might be continuation
-        if (!matched && currentQuestion && !isOption) {
-            // Check if this line is a continuation of the question
-            // (doesn't start with option letter and current question doesn't end with ?)
-            if (!currentQuestion.endsWith('?') && line.includes('?')) {
-                currentQuestion += ' ' + line;
-            } else if (!currentQuestion.endsWith('?') && !line.match(/^[A-D]/i)) {
-                // Continue if question is not complete
-                currentQuestion += ' ' + line;
-            }
-        }
+    if (!response.ok) {
+        const error = await response.json().catch(() => ({}));
+        throw new Error(error.error?.message || `GPT API 錯誤: ${response.status}`);
     }
 
-    // Don't forget the last question
-    if (currentQuestion) {
-        extractedQuestions.push({
-            number: questionNumber || extractedQuestions.length + 1,
-            text: currentQuestion.trim()
-        });
-    }
+    const data = await response.json();
+    const content = data.choices[0].message.content.trim();
 
-    // If no questions found with patterns, try to extract sentences ending with ?
-    if (extractedQuestions.length === 0) {
-        const questionSentences = content.match(/[^.!?\n]*\?/g);
-        if (questionSentences) {
-            questionSentences.forEach((q, index) => {
-                const cleaned = q.trim();
-                if (cleaned.length > 10) { // Filter out very short matches
-                    extractedQuestions.push({
-                        number: index + 1,
-                        text: cleaned
-                    });
-                }
-            });
+    // Parse JSON response
+    try {
+        // Remove markdown code blocks if present
+        let jsonStr = content;
+        if (content.startsWith('```')) {
+            jsonStr = content.replace(/```json?\n?/g, '').replace(/```/g, '').trim();
         }
-    }
 
-    return extractedQuestions;
+        const parsed = JSON.parse(jsonStr);
+
+        if (!Array.isArray(parsed)) {
+            throw new Error('GPT 返回的不是陣列格式');
+        }
+
+        return parsed.map((q, index) => ({
+            number: q.number || index + 1,
+            text: q.text || q.question || ''
+        })).filter(q => q.text.length > 0);
+    } catch (parseError) {
+        console.error('JSON parse error:', parseError, 'Content:', content);
+        throw new Error('無法解析 GPT 返回的題目資料');
+    }
 }
 
 // Display parsed questions
@@ -173,8 +203,9 @@ function displayQuestions() {
         return;
     }
 
-    questionsPreview.innerHTML = questions.map(q => `
-        <div class="question-item">
+    questionsPreview.innerHTML = questions.map((q, index) => `
+        <div class="question-item editable" data-index="${index}">
+            <button class="delete-btn" onclick="deleteQuestion(${index})" title="刪除此題">✕</button>
             <div class="question-number">題目 ${q.number}</div>
             <div class="question-text">${escapeHtml(q.text)}</div>
         </div>
@@ -183,6 +214,16 @@ function displayQuestions() {
     previewSection.style.display = 'block';
     generateBtn.style.display = 'block';
     resultSection.style.display = 'none';
+}
+
+// Delete a question
+function deleteQuestion(index) {
+    questions.splice(index, 1);
+    // Re-number questions
+    questions.forEach((q, i) => {
+        q.number = i + 1;
+    });
+    displayQuestions();
 }
 
 // Escape HTML to prevent XSS
@@ -204,6 +245,11 @@ generateBtn.addEventListener('click', async () => {
     if (!apiKey.startsWith('sk-')) {
         alert('API Key 格式不正確，應以 sk- 開頭');
         apiKeyInput.focus();
+        return;
+    }
+
+    if (questions.length === 0) {
+        alert('沒有題目可以產生音檔');
         return;
     }
 
@@ -352,5 +398,6 @@ downloadAllBtn.addEventListener('click', async () => {
     downloadAllBtn.textContent = '📥 下載全部音檔 (ZIP)';
 });
 
-// Make downloadAudio available globally
+// Make functions available globally
 window.downloadAudio = downloadAudio;
+window.deleteQuestion = deleteQuestion;
