@@ -214,27 +214,27 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
                     content: `你是一個專門從英文聽力測驗文件中擷取聽力文章/段落的助手。你的任務是：
 1. 從給定的文本中找出所有的「聽力文章」或「聽力段落」（Listening passages/scripts）
 2. 這些是學生需要聽的內容，通常是對話、短文、演講、廣播等
-3. 只擷取「原始文章內容」，不要包含：
-   - 測驗題目（如 "What is the main idea?"）
+3. 要包含段落的英文標題（如果有的話）
+4. 不要包含：
+   - 測驗題目（如 "What is the main idea?"、問句形式的題目）
    - 選項（A/B/C/D）
    - 教學補充說明（如詞彙解釋、文法說明、學習提示等）
    - 中文翻譯或註解
-   - 題號標示（如 "Passage 1", "第一段"）
-4. 保持文章的原始英文，不要翻譯
-5. 如果有多個段落/對話，分開擷取
-6. 返回 JSON 格式的陣列
+5. 保持文章的原始英文，不要翻譯
+6. 如果有多個段落/對話，分開擷取
+7. 返回 JSON 格式的陣列
 
 返回格式範例：
 [
-  {"number": 1, "text": "Good morning, everyone. Welcome to today's lecture on climate change. Today we'll discuss..."},
-  {"number": 2, "text": "A: Excuse me, could you tell me where the library is? B: Sure, go straight and turn left at the corner."}
+  {"number": 1, "text": "Climate Change Lecture. Good morning, everyone. Welcome to today's lecture on climate change..."},
+  {"number": 2, "text": "At the Library. A: Excuse me, could you tell me where the library is? B: Sure, go straight and turn left."}
 ]
 
 只返回 JSON 陣列，不要有其他文字。`
                 },
                 {
                     role: 'user',
-                    content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」的原始內容（只要學生需要聽的英文內容，不要題目、選項、教學補充或翻譯）：\n\n${textContent}`
+                    content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」，包含標題，但不要題目、選項、教學補充或翻譯：\n\n${textContent}`
                 }
             ],
             temperature: 0.1,
@@ -291,9 +291,17 @@ function displayQuestions() {
         <div class="question-item editable" data-index="${index}">
             <button class="delete-btn" onclick="deleteQuestion(${index})" title="刪除此段">✕</button>
             <div class="question-number">段落 ${q.number}</div>
-            <div class="question-text">${escapeHtml(q.text)}</div>
+            <textarea class="question-textarea" data-index="${index}" rows="4">${escapeHtml(q.text)}</textarea>
         </div>
     `).join('');
+
+    // Add event listeners for textarea changes
+    document.querySelectorAll('.question-textarea').forEach(textarea => {
+        textarea.addEventListener('input', (e) => {
+            const index = parseInt(e.target.dataset.index);
+            questions[index].text = e.target.value;
+        });
+    });
 
     previewSection.style.display = 'block';
     generateBtn.style.display = 'block';
