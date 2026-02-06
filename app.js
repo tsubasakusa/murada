@@ -23,6 +23,22 @@ const downloadAllBtn = document.getElementById('downloadAllBtn');
 let questions = [];
 let audioBlobs = [];
 
+// Validate API Key contains only ASCII characters (valid for HTTP headers)
+function validateApiKey(apiKey) {
+    if (!apiKey) {
+        return '請先輸入 OpenAI API Key';
+    }
+    for (let i = 0; i < apiKey.length; i++) {
+        if (apiKey.charCodeAt(i) > 127) {
+            return 'API Key 包含無效字元（例如中文或特殊符號），請確認是否正確複製貼上';
+        }
+    }
+    if (!apiKey.startsWith('sk-')) {
+        return 'API Key 格式不正確，應以 sk- 開頭';
+    }
+    return null;
+}
+
 // Toggle API Key visibility
 toggleKeyBtn.addEventListener('click', () => {
     if (apiKeyInput.type === 'password') {
@@ -105,8 +121,9 @@ async function handleFile(file) {
 
     // Check API Key first
     const apiKey = apiKeyInput.value.trim();
-    if (!apiKey) {
-        alert('請先輸入 OpenAI API Key');
+    const apiKeyError = validateApiKey(apiKey);
+    if (apiKeyError) {
+        alert(apiKeyError);
         apiKeyInput.focus();
         return;
     }
@@ -200,18 +217,20 @@ async function extractTextFromPDF(file) {
 
 // Use OpenAI GPT to extract listening passages
 async function extractQuestionsWithGPT(apiKey, textContent) {
-    const response = await fetch('https://api.openai.com/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            model: 'gpt-4o',
-            messages: [
-                {
-                    role: 'system',
-                    content: `你是一個專門從英文聽力測驗文件中擷取聽力文章/段落的助手。你的任務是：
+    let response;
+    try {
+        response = await fetch('https://api.openai.com/v1/chat/completions', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'gpt-4o',
+                messages: [
+                    {
+                        role: 'system',
+                        content: `你是一個專門從英文聽力測驗文件中擷取聽力文章/段落的助手。你的任務是：
 1. 從給定的文本中找出所有的「聽力文章」或「聽力段落」（Listening passages/scripts）
 2. 這些是學生需要聽的內容，通常是對話、短文、演講、廣播等
 3. 要包含段落的英文標題（如果有的話）
@@ -231,16 +250,22 @@ async function extractQuestionsWithGPT(apiKey, textContent) {
 ]
 
 只返回 JSON 陣列，不要有其他文字。`
-                },
-                {
-                    role: 'user',
-                    content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」，包含標題，但不要題目、選項、教學補充或翻譯：\n\n${textContent}`
-                }
-            ],
-            temperature: 0.1,
-            max_tokens: 4096
-        })
-    });
+                    },
+                    {
+                        role: 'user',
+                        content: `請從以下英文聽力測驗文件中擷取所有「聽力文章/段落」，包含標題，但不要題目、選項、教學補充或翻譯：\n\n${textContent}`
+                    }
+                ],
+                temperature: 0.1,
+                max_tokens: 4096
+            })
+        });
+    } catch (fetchError) {
+        if (fetchError.message && fetchError.message.includes('ByteString')) {
+            throw new Error('API 請求失敗：API Key 包含無效字元（例如中文或特殊符號），請重新檢查並貼上正確的 Key');
+        }
+        throw fetchError;
+    }
 
     if (!response.ok) {
         const error = await response.json().catch(() => ({}));
@@ -329,14 +354,9 @@ function escapeHtml(text) {
 // Generate audio files
 generateBtn.addEventListener('click', async () => {
     const apiKey = apiKeyInput.value.trim();
-    if (!apiKey) {
-        alert('請輸入 OpenAI API Key');
-        apiKeyInput.focus();
-        return;
-    }
-
-    if (!apiKey.startsWith('sk-')) {
-        alert('API Key 格式不正確，應以 sk- 開頭');
+    const apiKeyError = validateApiKey(apiKey);
+    if (apiKeyError) {
+        alert(apiKeyError);
         apiKeyInput.focus();
         return;
     }
@@ -439,20 +459,28 @@ generateBtn.addEventListener('click', async () => {
 
 // Call OpenAI TTS API
 async function generateSpeech(apiKey, text, voice, speed) {
-    const response = await fetch('https://api.openai.com/v1/audio/speech', {
-        method: 'POST',
-        headers: {
-            'Authorization': `Bearer ${apiKey}`,
-            'Content-Type': 'application/json'
-        },
-        body: JSON.stringify({
-            model: 'tts-1',
-            input: text,
-            voice: voice,
-            speed: speed,
-            response_format: 'mp3'
-        })
-    });
+    let response;
+    try {
+        response = await fetch('https://api.openai.com/v1/audio/speech', {
+            method: 'POST',
+            headers: {
+                'Authorization': `Bearer ${apiKey}`,
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                model: 'tts-1',
+                input: text,
+                voice: voice,
+                speed: speed,
+                response_format: 'mp3'
+            })
+        });
+    } catch (fetchError) {
+        if (fetchError.message && fetchError.message.includes('ByteString')) {
+            throw new Error('API 請求失敗：API Key 包含無效字元（例如中文或特殊符號），請重新檢查並貼上正確的 Key');
+        }
+        throw fetchError;
+    }
 
     if (!response.ok) {
         const error = await response.json().catch(() => ({}));
